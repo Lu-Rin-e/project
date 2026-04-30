@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html>
+
+<body>
+
+<canvas id="gl-canvas" width="512" height="512"> </canvas>
+
+<p> </p>
+<script id="vertex-shader" type="x-shader/x-vertex">
+#version 300 es
+
+in vec4 aPosition;
+
+uniform float uTailAngle;
+uniform float uSideAngle;
+uniform bool uRotate_tail;
+uniform bool uRotate_side;
+uniform bool uRotate_side2;
+uniform float uFishYTranslation;
+
+uniform mat4 uModelViewMatrix;
+uniform mat4 uProjectionMatrix;
+
+// Flat color sent from JS — same for every vertex in a draw call
+uniform vec4 uFlatColor;
+
+// flat keyword: the provoking vertex's value is used for the whole triangle,
+// so every fragment gets exactly the same color — true flat shading.
+flat out vec4 vColor;
+
+void main()
+{
+    vec4 position = aPosition;
+    position.y += uFishYTranslation;
+
+    float cTail = cos(uTailAngle);
+    float sTail = sin(uTailAngle);
+    float cSide = cos(uSideAngle);
+    float sSide = sin(uSideAngle);
+
+    if (uRotate_tail) {
+        float cx = -0.1;
+        float cz = 0.0;
+        float x = cTail * (position.x - cx) + sTail * (position.z - cz) + cx;
+        float z = -sTail * (position.x - cx) + cTail * (position.z - cz) + cz;
+        position.xz = vec2(x, z);
+    }
+
+    if (uRotate_side) {
+        float cx = 0.1;
+        float cy = 0.05;
+        float cz = 0.05;
+        float y = cSide * (position.y - cy) - sSide * (position.z - cz) + cy;
+        float z = sSide * (position.y - cy) + cSide * (position.z - cz) + cz;
+        position.yz = vec2(y, z);
+    }
+
+    if (uRotate_side2) {
+        float cx = 0.1;
+        float cy = 0.05;
+        float cz = -0.05;
+        float y = cSide * (position.y - cy) + sSide * (position.z - cz) + cy;
+        float z = -sSide * (position.y - cy) + cSide * (position.z - cz) + cz;
+        position.yz = vec2(y, z);
+    }
+
+    gl_Position = uProjectionMatrix * uModelViewMatrix * position;
+
+    // Pass the uniform color through flat — no lighting math needed
+    vColor = uFlatColor;
+}
+</script>
+
+<script id="fragment-shader" type="x-shader/x-fragment">
+#version 300 es
+
+precision mediump float;
+
+// Must match the flat qualifier in the vertex shader
+flat in vec4 vColor;
+out vec4 fColor;
+
+void main()
+{
+    fColor = vColor;
+}
+</script>
+
+<!-- ===== TEXTURE SHADER PAIR (used for the sand mesh) ===== -->
+<script id="texture-vertex-shader" type="x-shader/x-vertex">
+#version 300 es
+
+in vec4 aPosition;
+in vec3 aNormal;
+in vec2 aTexCoord;
+
+uniform mat4 uModelViewMatrix;
+uniform mat4 uProjectionMatrix;
+uniform mat3 uNormalMatrix;
+
+out vec2 vTexCoord;
+out vec3 vNormal;
+out vec3 vPosition;
+
+void main() {
+    vec4 eyePos = uModelViewMatrix * aPosition;
+    vPosition   = eyePos.xyz;
+    vNormal     = normalize(uNormalMatrix * aNormal);
+    vTexCoord   = aTexCoord;
+    gl_Position = uProjectionMatrix * eyePos;
+}
+</script>
+
+<script id="texture-fragment-shader" type="x-shader/x-fragment">
+#version 300 es
+
+precision mediump float;
+
+in vec2  vTexCoord;
+in vec3  vNormal;
+in vec3  vPosition;
+
+uniform sampler2D uTexture;
+
+// Phong lighting uniforms
+uniform vec3  uLightPos;     // eye-space light position
+uniform vec3  uAmbient;
+uniform vec3  uDiffuse;
+uniform vec3  uSpecular;
+uniform float uShininess;
+
+out vec4 fColor;
+
+void main() {
+    vec4 texColor = texture(uTexture, vTexCoord);
+
+    vec3 N = normalize(vNormal);
+    vec3 L = normalize(uLightPos - vPosition);
+    vec3 V = normalize(-vPosition);
+    vec3 R = reflect(-L, N);
+
+    float diff = max(dot(N, L), 0.0);
+    float spec = pow(max(dot(R, V), 0.0), uShininess);
+
+    vec3 lit = uAmbient
+             + uDiffuse  * diff
+             + uSpecular * spec;
+
+    fColor = vec4(texColor.rgb * lit, texColor.a);
+}
+</script>
+
+<div>
+    Tail Fin <input id="RotateTail" type="range"
+     min="-30" max="30" step="1"  value="0" />
+</div>
+<div>
+    Pectoral Fins <input id="RotateSide" type="range"
+     min="-75" max="75" step="1"  value="0" />
+</div>
+
+<div>
+    <button id = "Animate">This button will work when fish fly</button>
+</div>
+
+<!--<p> </p>
+<button id = "Button1">Increase Z</button>
+<button id = "Button2">Decrease Z</button>
+<button id = "Button3">Increase R</button>
+<button id = "Button4">Decrease R</button>-->
+
+<p> </p>
+<button id = "Button5">Increase theta</button>
+<button id = "Button6">Decrease theta</button>
+<button id = "Button7">Increase phi</button>
+<button id = "Button8">Decrease phi</button>
+<p> </p>
+<button id = "Button9">Wider</button>
+<button id = "Button10">Narrower</button>
+<button id = "Button11">Higher</button>
+<button id = "Button12">Shorter</button>
+
+
+<p> </p>
+
+<div>
+    theta <input id = "thetaSlider" type="range"
+     min="-10" max="10" step="0.00001" value="0.0" />
+</div>
+<div>
+    phi <input id="phiSlider" type="range"
+     min="-10" max="10" step="0.00001" value="0.0" />
+</div>
+
+<audio id = "audio" src = "water-bubbling-sound-effect.mp3"></audio>
+<script src="CG_S26_Program3_LuRin_initShaders.js"></script>
+<script src="CG_S26_Program3_LuRin_MVnew.js"></script>
+<script src="CG_S26_Program3_LuRin.js"></script>
+
+</body>
+</html>

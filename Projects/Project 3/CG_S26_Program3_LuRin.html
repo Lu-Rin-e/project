@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html>
+
+<body>
+
+<canvas id="gl-canvas" width="512" height="512"> </canvas>
+
+<p> </p>
+<script id="vertex-shader" type="x-shader/x-vertex">
+#version 300 es
+
+in vec4 aPosition;
+in vec4 aNormal;
+
+uniform float uTailAngle;
+uniform float uSideAngle;
+uniform bool uRotate_tail;
+uniform bool uRotate_side;
+uniform bool uRotate_side2;
+uniform float uFishYTranslation;
+
+uniform mat4 uModelViewMatrix;
+uniform mat4 uProjectionMatrix;
+uniform mat3 uNormalMatrix;
+
+// Phong lighting products and parameters
+uniform vec4 uAmbientProduct;
+uniform vec4 uDiffuseProduct;
+uniform vec4 uSpecularProduct;
+uniform vec4 uLightPosition;
+uniform float uShininess;
+
+out vec4 vColor;
+
+void main()
+{
+    vec4 position = aPosition;
+    position.y += uFishYTranslation;
+
+    // Apply the same rotation to the normal as to the position
+    vec4 normal = aNormal;
+
+    float cTail = cos(uTailAngle);
+    float sTail = sin(uTailAngle);
+    float cSide = cos(uSideAngle);
+    float sSide = sin(uSideAngle);
+
+    if (uRotate_tail) {
+        float cx = -0.1;
+        float cz = 0.0;
+        float x = cTail * (position.x - cx) + sTail * (position.z - cz) + cx;
+        float z = -sTail * (position.x - cx) + cTail * (position.z - cz) + cz;
+        position.xz = vec2(x, z);
+        float nx =  cTail * normal.x + sTail * normal.z;
+        float nz = -sTail * normal.x + cTail * normal.z;
+        normal.xz = vec2(nx, nz);
+    }
+
+    if (uRotate_side) {
+        float cx = 0.1;
+        float cy = 0.05;
+        float cz = 0.05;
+        float y = cSide * (position.y - cy) - sSide * (position.z - cz) + cy;
+        float z = sSide * (position.y - cy) + cSide * (position.z - cz) + cz;
+        position.yz = vec2(y, z);
+        float ny = cSide * normal.y - sSide * normal.z;
+        float nz2 = sSide * normal.y + cSide * normal.z;
+        normal.yz = vec2(ny, nz2);
+    }
+
+    if (uRotate_side2) {
+        float cx = 0.1;
+        float cy = 0.05;
+        float cz = -0.05;
+        float y = cSide * (position.y - cy) + sSide * (position.z - cz) + cy;
+        float z = -sSide * (position.y - cy) + cSide * (position.z - cz) + cz;
+        position.yz = vec2(y, z);
+        float ny = cSide * normal.y + sSide * normal.z;
+        float nz2 = -sSide * normal.y + cSide * normal.z;
+        normal.yz = vec2(ny, nz2);
+    }
+
+    // Phong lighting in eye space
+    vec3 pos_eye = (uModelViewMatrix * position).xyz;
+
+    // Light direction: directional if w==0, point if w==1
+    vec3 L;
+    if (uLightPosition.w == 0.0)
+        L = normalize(uLightPosition.xyz);
+    else
+        L = normalize((uModelViewMatrix * uLightPosition).xyz - pos_eye);
+
+    vec3 N = normalize(uNormalMatrix * normal.xyz);
+    vec3 V = normalize(-pos_eye);           // direction to eye
+    vec3 R = reflect(-L, N);                // reflection of L about N
+
+    // Ambient term
+    vec4 ambient = uAmbientProduct;
+
+    // Diffuse term — clamped so back-faces go dark rather than negative
+    float diffFactor = max(dot(L, N), 0.0);
+    vec4 diffuse = diffFactor * uDiffuseProduct;
+
+    // Specular term — only when surface faces the light
+    float specFactor = (diffFactor > 0.0) ? pow(max(dot(V, R), 0.0), uShininess) : 0.0;
+    vec4 specular = specFactor * uSpecularProduct;
+
+    vColor = ambient + diffuse + specular;
+    vColor.a = 1.0;
+
+    gl_Position = uProjectionMatrix * uModelViewMatrix * position;
+}
+</script>
+
+<script id="fragment-shader" type="x-shader/x-fragment">
+#version 300 es
+
+precision mediump float;
+
+in vec4 vColor;
+out vec4 fColor;
+
+void main()
+{
+    fColor = vColor;
+}
+</script>
+
+<div>
+    Tail Fin <input id="RotateTail" type="range"
+     min="-30" max="30" step="1"  value="0" />
+</div>
+<div>
+    Pectoral Fins <input id="RotateSide" type="range"
+     min="-75" max="75" step="1"  value="0" />
+</div>
+
+<div>
+    <button id = "Animate">This button will work when fish fly</button>
+</div>
+
+<!--<p> </p>
+<button id = "Button1">Increase Z</button>
+<button id = "Button2">Decrease Z</button>
+<button id = "Button3">Increase R</button>
+<button id = "Button4">Decrease R</button>-->
+
+<p> </p>
+<button id = "Button5">Increase theta</button>
+<button id = "Button6">Decrease theta</button>
+<button id = "Button7">Increase phi</button>
+<button id = "Button8">Decrease phi</button>
+<p> </p>
+<button id = "Button9">Wider</button>
+<button id = "Button10">Narrower</button>
+<button id = "Button11">Higher</button>
+<button id = "Button12">Shorter</button>
+
+
+<p> </p>
+
+<div>
+    theta <input id = "thetaSlider" type="range"
+     min="-10" max="10" step="0.00001" value="0.0" />
+</div>
+<div>
+    phi <input id="phiSlider" type="range"
+     min="-10" max="10" step="0.00001" value="0.0" />
+</div>
+
+<audio id = "audio" src = "water-bubbling-sound-effect.mp3"></audio>
+<script src="CG_S26_Program3_LuRin_initShaders.js"></script>
+<script src="CG_S26_Program3_LuRin_MVnew.js"></script>
+<script src="CG_S26_Program3_LuRin.js"></script>
+
+</body>
+</html>
